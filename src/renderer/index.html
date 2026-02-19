@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>S7 PLC Monitor</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg:        #0f172a;
+      --surface:   #1e293b;
+      --surface2:  #273344;
+      --border:    #334155;
+      --text:      #e2e8f0;
+      --muted:     #94a3b8;
+      --green:     #22c55e;
+      --red:       #ef4444;
+      --orange:    #f97316;
+      --blue:      #667eea;
+      --purple:    #764ba2;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* ── Header ── */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+    }
+    .header h1 { font-size: 15px; font-weight: 600; letter-spacing: 0.3px; }
+    .header-badge {
+      font-size: 11px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 2px 10px;
+      border-radius: 20px;
+      -webkit-app-region: no-drag;
+    }
+
+    /* ── Scroll area ── */
+    .scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    /* ── Status dot ── */
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--red);
+      flex-shrink: 0;
+      box-shadow: 0 0 6px var(--red);
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+    .dot.connected { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.pulse { animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.35} }
+    .status-label { font-size: 14px; font-weight: 500; }
+
+    /* ── Info rows ── */
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .info-row:last-child { border-bottom: none; }
+    .info-row .label { color: var(--muted); }
+    .info-row .value { font-weight: 500; font-family: 'Consolas', monospace; }
+    .info-row .value.green { color: var(--green); }
+
+    /* ── PLC connect form ── */
+    .connect-form {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .input-group {
+      display: flex;
+      gap: 6px;
+    }
+    .field {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      color: var(--text);
+      font-size: 13px;
+      font-family: 'Consolas', monospace;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .field:focus { border-color: var(--blue); }
+    .field-port { width: 70px; flex: none; }
+    .connect-btns {
+      display: flex;
+      gap: 6px;
+    }
+
+    /* ── PLC data cells ── */
+    .plc-data {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+    .data-cell {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+    }
+    .data-cell .key {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .data-cell .val {
+      font-size: 22px;
+      font-weight: 700;
+      font-family: 'Consolas', monospace;
+      color: var(--blue);
+    }
+
+    /* ── Visualization buttons ── */
+    .viz-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+    .viz-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 14px 8px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .viz-btn:hover {
+      border-color: var(--blue);
+      background: #1e2d4a;
+    }
+    .viz-btn .viz-icon { font-size: 22px; }
+    .viz-btn .viz-badge {
+      font-size: 10px;
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    /* ── URL box ── */
+    .url-box {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-family: 'Consolas', monospace;
+      font-size: 12px;
+      color: var(--blue);
+      margin-bottom: 10px;
+      word-break: break-all;
+    }
+
+    /* ── Generic buttons ── */
+    .btn-row { display: flex; gap: 8px; }
+    .btn {
+      flex: 1;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: opacity 0.15s, filter 0.15s;
+      white-space: nowrap;
+    }
+    .btn:hover { opacity: 0.85; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, var(--blue), var(--purple)); color: white; }
+    .btn-secondary { background: var(--surface2); border: 1px solid var(--border); color: var(--text); }
+    .btn-danger { background: var(--red); color: white; }
+    .btn-success { background: var(--green); color: #0f172a; }
+
+    /* ── Footer ── */
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 20px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .uptime { font-family: 'Consolas', monospace; }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <h1>🏭 S7 PLC Monitor</h1>
+    <span class="header-badge">v3.0</span>
+  </div>
+
+  <div class="scroll">
+
+    <!-- PLC Connection card -->
+    <div class="card">
+      <h2>PLC Connection</h2>
+
+      <div class="status-row">
+        <div class="dot pulse" id="plcDot"></div>
+        <span class="status-label" id="plcStatus">Connecting...</span>
+      </div>
+
+      <div class="info-row">
+        <span class="label">Host</span>
+        <span class="value" id="plcHostLabel">—</span>
+      </div>
+      <div class="info-row">
+        <span class="label">WebSocket</span>
+        <span class="value" id="wsPort">—</span>
+      </div>
+
+      <!-- IP / port form -->
+      <div class="connect-form">
+        <div class="input-group">
+          <input
+            id="inputHost"
+            class="field"
+            type="text"
+            placeholder="192.168.0.10"
+            spellcheck="false"
+          />
+          <input
+            id="inputPort"
+            class="field field-port"
+            type="number"
+            value="102"
+            min="1"
+            max="65535"
+          />
+        </div>
+        <div class="connect-btns">
+          <button class="btn btn-success" id="btnConnect" title="Connect to PLC">⚡ Connect</button>
+          <button class="btn btn-danger" id="btnDisconnect" title="Disconnect from PLC">✕</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live PLC Data card -->
+    <div class="card">
+      <h2>Live PLC Data</h2>
+      <div class="plc-data">
+        <div class="data-cell">
+          <div class="key">Status</div>
+          <div class="val" id="dataStatus">—</div>
+        </div>
+        <div class="data-cell">
+          <div class="key">Clock</div>
+          <div class="val" id="dataClock">—</div>
+        </div>
+        <div class="data-cell">
+          <div class="key">Position</div>
+          <div class="val" id="dataPos">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Visualizations card -->
+    <div class="card">
+      <h2>Visualizations</h2>
+      <div class="viz-grid">
+        <button class="viz-btn" id="btnViz2d">
+          <span class="viz-icon">🎯</span>
+          <span>2D Canvas</span>
+          <span class="viz-badge">Canvas API</span>
+        </button>
+        <button class="viz-btn" id="btnVizWebGL">
+          <span class="viz-icon">🎨</span>
+          <span>WebGL 3D</span>
+          <span class="viz-badge">Three.js</span>
+        </button>
+        <button class="viz-btn" id="btnVizWebGPU">
+          <span class="viz-icon">⚡</span>
+          <span>WebGPU 3D</span>
+          <span class="viz-badge">TSL shaders</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Server / LAN card -->
+    <div class="card">
+      <h2>Server &amp; LAN Access</h2>
+
+      <div class="info-row">
+        <span class="label">HTTP port</span>
+        <span class="value" id="httpPort">—</span>
+      </div>
+      <div class="info-row">
+        <span class="label">Browser clients</span>
+        <span class="value green" id="clientCount">0</span>
+      </div>
+      <div class="info-row">
+        <span class="label">Uptime</span>
+        <span class="value" id="uptime">0 s</span>
+      </div>
+
+      <div class="url-box" id="serverUrl">—</div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btnOpenBrowser">🌐 Open in Browser</button>
+        <button class="btn btn-secondary" id="btnCopyUrl">📋 Copy URL</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Footer -->
+  <div class="footer">
+    <span>Siemens S7 ↔ WebSocket bridge</span>
+    <span class="uptime" id="footerUptime">uptime: 0 s</span>
+  </div>
+
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

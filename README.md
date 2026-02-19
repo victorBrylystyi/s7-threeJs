@@ -1,315 +1,194 @@
-# 🏭 S7 PLC WebSocket Bridge
+# S7 PLC Monitor — Electron App
 
-Real-time visualization of Siemens S7 PLC data using Node.js, WebSockets, and Three.js.
-
-## 🚀 Features
-
-- 📡 **Real-time PLC Communication** - Connect to Siemens S7-300/400/1200/1500 controllers
-- 🌐 **WebSocket Bridge** - Stream PLC data to multiple clients
-- 🎨 **Multiple Visualizations**:
-  - **2D Canvas** - Fast, lightweight rendering
-  - **WebGL 3D** - Classic Three.js rendering
-  - **WebGPU 3D** - Modern rendering with TSL shaders
-- 🔄 **Bidirectional** - Read from and write to PLC
-- 🌍 **Network Access** - Access from any device on local network
-- ⚡ **High Performance** - 50ms polling, 60 FPS rendering
+Desktop application for monitoring and controlling Siemens S7 PLCs.  
+Runs as an Electron desktop app on the dedicated server machine while serving  
+web clients to other devices on the local network via browser.
 
 ---
 
-## 📦 Installation
+## Architecture
 
-```bash
-# Install dependencies
-pnpm install
-# or
-npm install
 ```
-
----
-
-## ⚙️ Configuration
-
-### 1. PLC Setup (TIA Portal)
-
-Create data blocks:
-
-**DB1001 (Read):**
-```
-DB1001.DBB0 (BYTE) - status   // System status
-DB1001.DBB1 (BYTE) - clock    // Clock counter
-DB1001.DBB2 (BYTE) - pos      // Position (0-255) - controls animations
-```
-
-**DB1002 (Write):**
-```
-DB1002.DBB0 (BYTE) - read     // Writable value from browser
-```
-
-**Controller Settings:**
-- ✅ Enable **PUT/GET** communication
-- ✅ Disable **"Optimize block access"** for DB1001 and DB1002
-- ✅ Set PLC IP address (default: `192.168.0.10`)
-
-### 2. Project Configuration
-
-Update `src/shared/constants.js` if needed:
-
-```javascript
-export const DEFAULT_PLC_CONFIG = {
-    host: '192.168.0.10',  // Your PLC IP
-    port: 102,             // S7 default port
-    rack: 0,
-    slot: 1
-};
+┌──────────────────────────────────────────────────┐
+│  Dedicated Server Machine (Electron App)         │
+│                                                  │
+│  ┌──────────────┐   ┌────────────┐  ┌─────────┐ │
+│  │  PLC (S7)    │   │ WebSocket  │  │  HTTP   │ │
+│  │  nodes7      │──▶│ server     │  │ server  │ │
+│  │  192.168.0.10│   │ :8080      │  │  :3000  │ │
+│  └──────────────┘   └─────┬──────┘  └────┬────┘ │
+│                            │              │      │
+│  ┌──────────────────────────────────────┐ │      │
+│  │  Electron Operator Window             │ │      │
+│  │  (system tray + status dashboard)    │ │      │
+│  └──────────────────────────────────────┘ │      │
+└────────────────────────────────────────────┼──────┘
+                  LAN                        │
+         ┌───────────────────────────────────┘
+         ▼
+  Browser Clients (any device on LAN)
+  http://192.168.0.98:3000/public/
+  ├── /public/          → Home (select view)
+  ├── /public/2d/       → 2D Canvas animation
+  ├── /public/webgl/    → Three.js WebGL 3D
+  └── /public/webgpu/   → Three.js WebGPU + TSL
 ```
 
 ---
 
-## 🚀 Quick Start
+## PLC Configuration
 
-### Run Server (WebSocket + PLC):
+| Variable  | Address         | Direction | Description              |
+|-----------|----------------|-----------|--------------------------|
+| `status`  | DB1001.BYTE0   | Read      | System byte              |
+| `clock`   | DB1001.BYTE1   | Read      | Clock byte               |
+| `pos`     | DB1001.BYTE2   | Read      | Position → drives animations (0–255) |
+| `read`    | DB1002.BYTE0   | Write     | Output value from client |
 
-```bash
-pnpm start
-```
-
-This starts:
-- WebSocket server on port `8080`
-- PLC connection to `192.168.0.10`
-- Data polling every 50ms
-
-### Run HTTP Server (for clients):
-
-```bash
-pnpm run serve
-```
-
-This starts HTTP server on port `3001`
-
-### Open in Browser:
-
-```
-http://localhost:3001/public/
-```
+**PLC setup requirements:**
+- IP: `192.168.0.10`
+- PUT/GET access enabled in TIA Portal
+- DB1001 and DB1002: "Optimized block access" disabled
 
 ---
 
-## 🧪 Testing
-
-### Test PLC Connection:
-
-```bash
-pnpm run test:plc
-```
-
-Checks connection and reads all variables.
-
-### Test PLC Write:
-
-```bash
-pnpm run test:write
-```
-
-Tests writing values to DB1002.BYTE0.
-
----
-
-## 🌐 Network Access
-
-### Access from Another Device:
-
-1. **Find your IP address:**
-   ```bash
-   ifconfig | grep "inet " | grep -v 127.0.0.1
-   ```
-   Example: `192.168.0.98`
-
-2. **Start servers:**
-   ```bash
-   pnpm start       # Terminal 1
-   pnpm run serve   # Terminal 2
-   ```
-
-3. **Open on other device:**
-   ```
-   http://192.168.0.98:3001/public/
-   ```
-
-See [NETWORK_ACCESS.md](./NETWORK_ACCESS.md) for details.
-
----
-
-## 🎮 Cube Control
-
-The 3D cube position is controlled by **DB1001.BYTE2 (pos)**:
+## Project Structure
 
 ```
-pos = 0     →  Cube at left   (X = -15)
-pos = 127   →  Cube at center (X = 0)
-pos = 255   →  Cube at right  (X = +15)
-```
-
-See [CUBE_CONTROL.md](./CUBE_CONTROL.md) for details.
-
----
-
-## 📁 Project Structure
-
-```
-node_s7/
+s7-plc-monitor/
 ├── src/
-│   ├── server/              # Backend (PLC + WebSocket)
-│   │   ├── plc/            # PLC connection & polling
-│   │   └── websocket/      # WebSocket server & handlers
-│   ├── client/              # Frontend
-│   │   ├── shared/         # Shared UI & WebSocket client
-│   │   ├── 2d/             # 2D Canvas renderer
-│   │   ├── webgl/          # WebGL 3D renderer
-│   │   └── webgpu/         # WebGPU 3D renderer
-│   └── shared/              # Shared constants & types
-├── public/                  # Static files
-│   ├── 2d/                 # 2D Canvas app
-│   ├── webgl/              # WebGL 3D app
-│   ├── webgpu/             # WebGPU 3D app
-│   └── styles/             # CSS
-├── test-plc.js             # PLC connection test
-├── test-write.js           # PLC write test
+│   ├── main/                   # Electron main process (TypeScript)
+│   │   ├── index.ts            # Entry point: app lifecycle, IPC, tray
+│   │   ├── server.ts           # Server orchestrator
+│   │   ├── http-server.ts      # HTTP server (serves public/ to browsers)
+│   │   ├── tray.ts             # System tray manager
+│   │   ├── plc/
+│   │   │   ├── connection.ts   # nodes7 PLC connection
+│   │   │   └── polling.ts      # Periodic PLC data polling
+│   │   ├── websocket/
+│   │   │   ├── server.ts       # WebSocket server (ws library)
+│   │   │   └── handlers.ts     # Message handlers (write, ping, stats)
+│   │   └── shared/
+│   │       ├── constants.ts    # PLC/WS/HTTP defaults, variable addresses
+│   │       └── types.ts        # TypeScript interfaces
+│   ├── preload/
+│   │   └── index.ts            # Preload: exposes IPC API to renderer
+│   ├── renderer/
+│   │   ├── index.html          # Operator dashboard (Electron window)
+│   │   └── main.ts             # Renderer logic
+│   ├── client/                 # Browser client JS (served via HTTP)
+│   │   ├── shared/
+│   │   │   ├── websocket.js    # WS client with auto-reconnect
+│   │   │   └── ui.js           # DOM update helpers
+│   │   ├── 2d/
+│   │   │   ├── index.js        # 2D app entry
+│   │   │   └── renderer.js     # Canvas 2D renderer
+│   │   ├── webgl/
+│   │   │   ├── index.js        # WebGL app entry
+│   │   │   └── scene.js        # Three.js WebGL scene
+│   │   └── webgpu/
+│   │       ├── index.js        # WebGPU app entry
+│   │       └── scene.js        # Three.js WebGPU + TSL scene
+│   └── shared/                 # Shared JS for browser clients
+│       ├── constants.js
+│       └── types.js
+├── public/                     # Static HTML/CSS (served via HTTP)
+│   ├── index.html              # Home / view selector
+│   ├── 2d/
+│   ├── webgl/
+│   ├── webgpu/
+│   └── styles/
+├── resources/                  # App icons (see resources/README.md)
+├── electron.vite.config.ts
+├── tsconfig.json
+├── tsconfig.node.json
+├── tsconfig.web.json
 └── package.json
 ```
 
 ---
 
-## 📊 Data Flow
+## Getting Started
 
-```
-PLC (S7-1200)
-    ↓ (nodes7)
-Node.js Server
-    ↓ (WebSocket)
-Browser Clients (2D/WebGL/WebGPU)
-```
-
-**Read (DB1001):**
-- Server polls PLC every 50ms
-- Data broadcast to all connected clients via WebSocket
-- Clients update visualizations in real-time (60 FPS)
-
-**Write (DB1002):**
-- Client sends value via WebSocket
-- Server writes to PLC
-- PLC value updated immediately
-
----
-
-## 🎨 Visualizations
-
-### 2D Canvas
-- Fast rendering with HTML5 Canvas
-- Position indicator (horizontal line)
-- Speed indicator (circle)
-- Minimal CPU usage
-
-### WebGL 3D (Classic)
-- Three.js with WebGLRenderer
-- 3D cube controlled by PLC position
-- Animated sphere orbiting cube
-- Interactive camera controls
-
-### WebGPU 3D (Modern)
-- Three.js with WebGPURenderer
-- TSL (Three Shading Language) procedural shaders
-- Advanced visual effects
-- Requires Chrome 113+ or Edge 113+
-
----
-
-## 🔧 Scripts
+### Install
 
 ```bash
-pnpm start          # Start Node.js server (WebSocket + PLC)
-pnpm run dev        # Start with hot reload
-pnpm run serve      # Start HTTP server for clients
-pnpm run test:plc   # Test PLC connection
-pnpm run test:write # Test PLC write operation
-```
-
----
-
-## 📚 Documentation
-
-- [CHANGES.md](./CHANGES.md) - Recent changes and updates
-- [CUBE_CONTROL.md](./CUBE_CONTROL.md) - How to control the 3D cube
-- [NETWORK_ACCESS.md](./NETWORK_ACCESS.md) - Access from other devices
-- [RUN_SERVER.md](./RUN_SERVER.md) - Server setup and troubleshooting
-- [TEST_WRITE.md](./TEST_WRITE.md) - Writing data to PLC
-
----
-
-## 🛠️ Technologies
-
-- **Backend**: Node.js (ES6 modules)
-- **PLC Communication**: nodes7
-- **WebSocket**: ws
-- **Frontend**: Vanilla JS (ES6 modules)
-- **3D Graphics**: Three.js (WebGL + WebGPU)
-- **Shaders**: GLSL + TSL (Three Shading Language)
-
----
-
-## 📝 Requirements
-
-- Node.js 18+
-- Siemens S7 PLC (S7-300/400/1200/1500)
-- Network connection to PLC
-- Modern browser (Chrome 113+ for WebGPU)
-
----
-
-## ⚠️ Troubleshooting
-
-### PLC Connection Issues
-
-1. Check PLC IP address in `src/shared/constants.js`
-2. Verify PUT/GET is enabled on PLC
-3. Ensure "Optimize block access" is OFF for DB1001/DB1002
-4. Run `pnpm run test:plc` to diagnose
-
-### WebSocket Connection Issues
-
-1. Ensure Node.js server is running (`pnpm start`)
-2. Check firewall settings
-3. For remote access, use server IP instead of localhost
-
-### Write Not Working
-
-1. Verify DB1002 exists in TIA Portal
-2. Check DB1002.DBB0 variable "read" exists
-3. Run `pnpm run test:write` to verify
-4. See [TEST_WRITE.md](./TEST_WRITE.md) for detailed guide
-
----
-
-## 📄 License
-
-MIT
-
----
-
-## 🎉 Quick Start (Complete Flow)
-
-```bash
-# 1. Install
 pnpm install
-
-# 2. Test PLC connection
-pnpm run test:plc
-
-# 3. Start servers (2 terminals)
-pnpm start          # Terminal 1
-pnpm run serve      # Terminal 2
-
-# 4. Open browser
-open http://localhost:3001/public/
 ```
 
-**Enjoy real-time PLC visualization!** 🎊
+> **Note:** The `.npmrc` has `shamefully-hoist=true` and `node-linker=hoisted`  
+> which is required for Electron to resolve its built-in modules correctly.
+
+### Development
+
+```bash
+pnpm dev
+```
+
+Opens the Electron operator window and starts all services:
+- HTTP server on `http://0.0.0.0:3000`
+- WebSocket server on `ws://0.0.0.0:8080`
+- PLC connection loop (reconnects automatically)
+
+### Build (production)
+
+```bash
+pnpm build
+```
+
+### PLC write test (without Electron)
+
+```bash
+node test-write.js
+```
+
+---
+
+## Cube Position Control (WebGL / WebGPU)
+
+The cube X position maps `pos` (0–255) to scene coordinates (−15 to +15):
+
+```
+pos   0   →  x = -15  (far left)
+pos 127   →  x =   0  (center)
+pos 255   →  x = +15  (far right)
+```
+
+Piecewise linear formula:
+```javascript
+const scalePos = 15;
+if (rawPos <= 127) {
+  cubeX = -scalePos + (rawPos / 127) * scalePos;  // 0…127 → -15…0
+} else {
+  cubeX = ((rawPos - 127) / 128) * scalePos;       // 127…255 → 0…+15
+}
+```
+
+---
+
+## LAN Access
+
+After starting the app, share this URL with clients on the same network:
+
+```
+http://<server-ip>:3000/public/
+```
+
+The server IP is shown in:
+- The Electron operator window
+- The system tray context menu ("Copy URL")
+- The terminal output on startup
+
+---
+
+## Tray Icon
+
+Place your icons in `resources/`:
+
+| File          | Platform  |
+|---------------|-----------|
+| `icon.png`    | Linux / Tray (all platforms) |
+| `icon.icns`   | macOS     |
+| `icon.ico`    | Windows   |
+
+See `resources/README.md` for generation instructions.

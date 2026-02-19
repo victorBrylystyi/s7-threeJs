@@ -1,14 +1,15 @@
 {
-  "name": "s7-websocket-bridge",
-  "version": "2.0.0",
-  "description": "Node.js bridge for Siemens S7 PLC to WebSocket communication",
-  "type": "module",
-  "main": "src/index.js",
+  "name": "s7-plc-monitor",
+  "version": "3.0.0",
+  "description": "Siemens S7 PLC Monitor — Electron desktop app with browser client support",
+  "main": "out/main/index.js",
   "scripts": {
-    "start": "node src/index.js",
-    "dev": "node --watch src/index.js",
-    "serve": "npx http-server . -p 3001 -c-1",
-    "serve:python": "python3 -m http.server 3001",
+    "dev": "electron-vite dev",
+    "build": "npm run build:client && electron-vite build",
+    "start": "electron-vite dev",
+    "build:client": "tsc -p tsconfig.client.json",
+    "dev:client": "tsc -p tsconfig.client.json --watch",
+    "check:client": "tsc -p tsconfig.client.json --noEmit",
     "test:plc": "node test-plc.js",
     "test:write": "node test-write.js"
   },
@@ -16,16 +17,65 @@
     "siemens",
     "s7",
     "plc",
+    "electron",
     "websocket",
-    "industrial",
-    "three.js",
-    "webgl",
-    "webgpu"
+    "three.js"
   ],
   "author": "",
   "license": "MIT",
   "dependencies": {
     "nodes7": "^0.3.13",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@electron-toolkit/preload": "^3.0.0",
+    "@electron-toolkit/utils": "^3.0.0",
+    "@types/node": "^20.14.8",
+    "@types/three": "^0.183.0",
+    "@types/ws": "^8.5.10",
+    "electron": "^40.6.0",
+    "electron-builder": "^24.13.3",
+    "electron-vite": "^5.0.0",
+    "three": "^0.170.0",
+    "typescript": "^5.4.4"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild"
+    ]
+  },
+  "build": {
+    "appId": "com.plc.s7monitor",
+    "productName": "S7 PLC Monitor",
+    "directories": {
+      "output": "dist"
+    },
+    "extraResources": [
+      {
+        "from": "public",
+        "to": "public"
+      },
+      {
+        "from": "src/client",
+        "to": "src/client"
+      },
+      {
+        "from": "src/shared",
+        "to": "src/shared"
+      }
+    ],
+    "mac": {
+      "target": "dmg",
+      "icon": "resources/icon.icns"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "resources/icon.ico"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "resources/icon.png"
+    }
   }
 }
