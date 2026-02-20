@@ -23,6 +23,7 @@ function createWindow(): void {
     minHeight: 480,
     title: 'S7 PLC Monitor',
     backgroundColor: '#0f172a',
+    icon: join(RESOURCES_DIR, 'icon.png'),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       nodeIntegration: false,
@@ -140,6 +141,11 @@ async function quit(): Promise<void> {
 app.whenReady().then(async () => {
   // Resolve serve root: extraResources in packaged app, project root in dev
   APP_ROOT = app.isPackaged ? join(process.resourcesPath) : join(__dirname, '../..')
+
+  // Set dock icon on macOS in dev mode (packaged uses the .icns from electron-builder)
+  if (process.platform === 'darwin' && !app.isPackaged) {
+    app.dock.setIcon(join(RESOURCES_DIR, 'icon.png'))
+  }
 
   // Start PLC + WebSocket + HTTP server
   server = new Server(

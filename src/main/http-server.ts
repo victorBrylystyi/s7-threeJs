@@ -1,6 +1,7 @@
 import { createServer, IncomingMessage, ServerResponse, Server } from 'node:http'
 import { createReadStream, statSync, existsSync } from 'node:fs'
-import { join, extname, normalize } from 'node:path'
+import { join, extname } from 'node:path'
+import { normalize as posixNormalize } from 'node:path/posix'
 import { networkInterfaces } from 'node:os'
 
 const MIME_TYPES: Record<string, string> = {
@@ -32,8 +33,8 @@ export function createHTTPServer(port: number, host: string, serveRoot: string):
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     let urlPath = (req.url ?? '/').split('?')[0]
 
-    // Prevent directory traversal
-    urlPath = normalize(urlPath).replace(/^(\.\.(\/|\\|$))+/, '')
+    // Prevent directory traversal (posix normalize keeps forward slashes on Windows)
+    urlPath = posixNormalize(urlPath).replace(/^(\.\.(\/|\\|$))+/, '')
 
     // Redirect root to /public/
     if (urlPath === '/' || urlPath === '') {

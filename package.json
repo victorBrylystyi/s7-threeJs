@@ -11,7 +11,11 @@
     "dev:client": "tsc -p tsconfig.client.json --watch",
     "check:client": "tsc -p tsconfig.client.json --noEmit",
     "test:plc": "node test-plc.js",
-    "test:write": "node test-write.js"
+    "test:write": "node test-write.js",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:linux": "npm run build && electron-builder --linux",
+    "dist:all": "npm run build && electron-builder -mwl"
   },
   "keywords": [
     "siemens",
@@ -70,7 +74,10 @@
       "icon": "resources/icon.icns"
     },
     "win": {
-      "target": "nsis",
+      "target": {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
       "icon": "resources/icon.ico"
     },
     "linux": {
